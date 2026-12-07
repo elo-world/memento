@@ -4,12 +4,13 @@
 //!  * iOS: no permanent background execution. Every state change re-plans the pending notifications and hands
 //!    them to the OS as scheduled local notifications, which iOS delivers while the app is suspended.
 use crate::AppState;
-use memento_core::{now_ms, Db, PhaseChange};
+use memento_core::{now_ms, Db, PhaseChange, Planned};
 #[cfg(desktop)]
-use memento_core::Planned;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 
+#[cfg(desktop)]
 fn remember_route(app: &AppHandle, route: &str) {
     if let Ok(mut p) = app.state::<AppState>().pending_route.lock() {
         *p = Some((route.to_string(), now_ms()));
