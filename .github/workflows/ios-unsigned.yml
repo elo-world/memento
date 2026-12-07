@@ -39,6 +39,7 @@ jobs:
                   brew install xcodegen cocoapods || true
                   xcodebuild -version
                   xcrun --sdk iphoneos --show-sdk-version
+
             - name: Install JS dependencies (includes Tauri CLI)
               run: npm ci
 
@@ -61,6 +62,7 @@ jobs:
                   SH
                   chmod +x "$RUNNER_TEMP/shim/xcodebuild"
                   echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+
             # Builds the frontend, compiles the Rust static library for aarch64-apple-ios and runs `xcodebuild archive`.
             # The final "export IPA" step is refused by the wrapper (expected); we package the unsigned .app ourselves.
             - name: Build native iOS app (archive)
@@ -68,11 +70,13 @@ jobs:
 
             - name: Package unsigned IPA
               run: |
-                  ARCHIVE=$(find src-tauri/gen/apple -name '*.xcarchive' -maxdepth 4 | head -n1 || true)
-                  if [ -n "$ARCHIVE" ]; then APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name '*.app' | head -n1)
-                  else # plain `xcodebuild build`: product is in DerivedData (device build, not simulator)
-                    APP=$(find src-tauri/gen/apple "$HOME/Library/Developer/Xcode/DerivedData" -type d -name '*.app' -path '*iphoneos*' -not -path '*Intermediates*' 2>/dev/null | head -n1)
-                  fi
+                  # Candidates: every .app the build left behind. Pick the device build that is a complete bundle.
+                  APP=""
+                  while IFS= read -r c; do
+                    echo "--- candidate: $c"; ls "$c" | head -15
+                    case "$c" in *simulator*|*Intermediates*) continue;; esac
+                    if [ -f "$c/Info.plist" ] && [ -z "$APP" ]; then APP="$c"; fi
+                  done < <(find src-tauri/gen/apple "$HOME/Library/Developer/Xcode/DerivedData" -type d -name '*.app' 2>/dev/null)
                   echo "Found app: ${APP:-none}"
                   [ -n "$APP" ] || { echo "::error::No iOS .app produced - the Xcode build failed (see build step log)"; exit 1; }
                   rm -rf ipa && mkdir -p ipa/Payload
@@ -80,6 +84,7 @@ jobs:
                   rm -rf ipa/Payload/*.app/_CodeSignature ipa/Payload/*.app/embedded.mobileprovision
                   (cd ipa && zip -qry ../Memento-unsigned.ipa Payload)
                   ls -lh Memento-unsigned.ipa
+
             - name: Verify IPA contents
               run: |
                   set -euo pipefail
@@ -102,6 +107,7 @@ jobs:
                   if [ -d "$APP/assets" ]; then test -f "$APP/assets/index.html"; echo "assets/index.html present"; fi
                   test -f dist/index.html   # the frontend build Tauri embedded
                   du -h "$APP/$EXE"
+
             - uses: actions/upload-artifact@v4
               with:
                   name: Memento-unsigned-ipa
