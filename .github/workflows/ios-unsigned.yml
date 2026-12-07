@@ -2,7 +2,7 @@ name: iOS (unsigned IPA for SideStore)
 
 on:
     push:
-        branches: [main]
+        branches: [main, master]
     workflow_dispatch:
 
 concurrency:
@@ -39,7 +39,6 @@ jobs:
                   brew install xcodegen cocoapods || true
                   xcodebuild -version
                   xcrun --sdk iphoneos --show-sdk-version
-
             - name: Install JS dependencies (includes Tauri CLI)
               run: npm ci
 
@@ -62,7 +61,6 @@ jobs:
                   SH
                   chmod +x "$RUNNER_TEMP/shim/xcodebuild"
                   echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
-
             # Builds the frontend, compiles the Rust static library for aarch64-apple-ios and runs `xcodebuild archive`.
             # The final "export IPA" step is refused by the wrapper (expected); we package the unsigned .app ourselves.
             - name: Build native iOS app (archive)
@@ -82,7 +80,6 @@ jobs:
                   rm -rf ipa/Payload/*.app/_CodeSignature ipa/Payload/*.app/embedded.mobileprovision
                   (cd ipa && zip -qry ../Memento-unsigned.ipa Payload)
                   ls -lh Memento-unsigned.ipa
-
             - name: Verify IPA contents
               run: |
                   set -euo pipefail
@@ -105,7 +102,6 @@ jobs:
                   if [ -d "$APP/assets" ]; then test -f "$APP/assets/index.html"; echo "assets/index.html present"; fi
                   test -f dist/index.html   # the frontend build Tauri embedded
                   du -h "$APP/$EXE"
-
             - uses: actions/upload-artifact@v4
               with:
                   name: Memento-unsigned-ipa
