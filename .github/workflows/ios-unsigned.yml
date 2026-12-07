@@ -109,9 +109,14 @@ jobs:
                   [ "$TAURI" -gt 0 ] || { echo "::error::No Tauri runtime in binary"; exit 1; }
                   # unsigned: SideStore signs it with your Apple ID
                   [ ! -e "$APP/_CodeSignature" ] || { echo "::error::Unexpected signature present"; exit 1; }
-                  # Frontend: embedded in the binary by Tauri; if an assets folder is bundled it must contain index.html
-                  if [ -d "$APP/assets" ]; then test -f "$APP/assets/index.html"; echo "assets/index.html present"; fi
-                  test -f dist/index.html   # the frontend build Tauri embedded
+                  # Frontend: Tauri's `custom-protocol` build embeds dist/ in the executable (the Xcode `assets` folder only
+                  # holds extra resources). So verify the frontend build existed and was fed to the embed, and show what is bundled.
+                  echo "bundled files:"; (cd "$APP" && find . -maxdepth 2 -not -name '.' | sort | head -30) || true
+                  test -f dist/index.html && grep -q 'id="root"' dist/index.html
+                  echo "dist files embedded: $(find dist -type f | wc -l | tr -d ' ') ($(du -sk dist | cut -f1) KB)"
+                  BIN_KB=$(du -k "$APP/$EXE" | cut -f1); DIST_KB=$(du -sk dist | cut -f1)
+                  [ "$BIN_KB" -gt $((DIST_KB + 1000)) ] || { echo "::error::Binary too small to contain the frontend"; exit 1; }
+                  BIDSTR=$(strings -a "$APP/$EXE" | grep -c 'app.memento.productivity' || true); echo "bundle-id strings in binary: $BIDSTR"
                   du -h "$APP/$EXE"
 
             - uses: actions/upload-artifact@v4
