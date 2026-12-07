@@ -96,12 +96,18 @@ jobs:
                   BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
                   echo "Executable: $EXE  Bundle id: $BID"
                   [ "$BID" = "app.memento.productivity" ] || { echo "::error::Unexpected bundle id $BID"; exit 1; }
-                  /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms' "$PLIST" | grep -q iPhoneOS
+                  # (outputs are captured first: `grep -q` in a pipeline can SIGPIPE the producer and trip pipefail)
+                  PLAT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms' "$PLIST" 2>&1 || true); echo "SupportedPlatforms: $PLAT"
+                  case "$PLAT" in *iPhoneOS*) ;; *) echo "::error::Not an iPhoneOS bundle"; exit 1;; esac
                   # real iOS device binary (arm64, platform IOS), not a simulator or macOS build
-                  lipo -info "$APP/$EXE" | grep -q arm64
-                  xcrun vtool -show-build "$APP/$EXE" | grep -q 'platform IOS$'
-                  # Tauri runtime is linked in and the app is unsigned (SideStore will sign it)
-                  [ "$(strings -a "$APP/$EXE" | grep -c -i tauri)" -gt 0 ] || { echo "::error::No Tauri runtime in binary"; exit 1; }
+                  ARCH=$(lipo -info "$APP/$EXE" 2>&1); echo "$ARCH"
+                  case "$ARCH" in *arm64*) ;; *) echo "::error::Not arm64"; exit 1;; esac
+                  BUILD=$(xcrun vtool -show-build "$APP/$EXE" 2>&1 || true); echo "$BUILD"
+                  case "$BUILD" in *"platform IOS"*) ;; *) echo "::error::Binary is not built for the iOS platform"; exit 1;; esac
+                  # Tauri runtime is linked in
+                  TAURI=$(strings -a "$APP/$EXE" | grep -ci tauri || true); echo "tauri strings: $TAURI"
+                  [ "$TAURI" -gt 0 ] || { echo "::error::No Tauri runtime in binary"; exit 1; }
+                  # unsigned: SideStore signs it with your Apple ID
                   [ ! -e "$APP/_CodeSignature" ] || { echo "::error::Unexpected signature present"; exit 1; }
                   # Frontend: embedded in the binary by Tauri; if an assets folder is bundled it must contain index.html
                   if [ -d "$APP/assets" ]; then test -f "$APP/assets/index.html"; echo "assets/index.html present"; fi
