@@ -1,0 +1,108 @@
+name: iOS (unsigned IPA for SideStore)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      # Tauri's iOS tooling insists on *some* team id being configured. This placeholder is not a secret and is
+      # never used for signing: signing is disabled via the xcconfig below. SideStore re-signs with your Apple ID.
+      APPLE_DEVELOPMENT_TEAM: "0000000000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust toolchain (device target only)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Apple build dependencies
+        run: |
+          brew install xcodegen cocoapods || true
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install JS dependencies (includes Tauri CLI)
+        run: npm ci
+
+      - name: Generate the native Xcode project
+        run: npm run tauri -- ios init --ci
+
+      # Disable code signing for every xcodebuild invocation, including the ones Tauri runs internally.
+      # XCODE_XCCONFIG_FILE is honoured by xcodebuild for all targets.
+      - name: Unsigned build settings
+        run: |
+          cat > "$RUNNER_TEMP/unsigned.xcconfig" <<'XC'
+          CODE_SIGNING_ALLOWED = NO
+          CODE_SIGNING_REQUIRED = NO
+          CODE_SIGN_IDENTITY =
+          DEVELOPMENT_TEAM =
+          PROVISIONING_PROFILE_SPECIFIER =
+          XC
+          echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/unsigned.xcconfig" >> "$GITHUB_ENV"
+
+      # Builds the frontend, compiles the Rust static library for aarch64-apple-ios and runs `xcodebuild archive`.
+      # Tauri's final "export IPA" step needs a signing identity and is expected to fail here; the unsigned
+      # .xcarchive it produced beforehand is what we package. The next step fails the job if no archive exists.
+      - name: Build native iOS app (archive)
+        run: npm run tauri -- ios build --ci || echo "::warning::tauri ios build exited non-zero (expected at the signed export step); checking for archive"
+
+      - name: Package unsigned IPA
+        run: |
+          ARCHIVE=$(find src-tauri/gen/apple -name '*.xcarchive' -maxdepth 4 | head -n1)
+          [ -n "$ARCHIVE" ] || { echo "::error::No .xcarchive produced - the Xcode build failed (see log above)"; exit 1; }
+          APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name '*.app' | head -n1)
+          [ -n "$APP" ] || { echo "::error::Archive contains no .app"; exit 1; }
+          rm -rf ipa && mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          rm -rf ipa/Payload/*.app/_CodeSignature ipa/Payload/*.app/embedded.mobileprovision
+          (cd ipa && zip -qry ../Memento-unsigned.ipa Payload)
+          ls -lh Memento-unsigned.ipa
+
+      - name: Verify IPA contents
+        run: |
+          set -euo pipefail
+          rm -rf verify && mkdir verify && unzip -q Memento-unsigned.ipa -d verify
+          APP=$(ls -d verify/Payload/*.app); echo "Bundle: $APP"
+          PLIST="$APP/Info.plist"
+          plutil -lint "$PLIST"
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")
+          BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")
+          echo "Executable: $EXE  Bundle id: $BID"
+          [ "$BID" = "app.memento.productivity" ] || { echo "::error::Unexpected bundle id $BID"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms' "$PLIST" | grep -q iPhoneOS
+          # real iOS device binary (arm64, platform IOS), not a simulator or macOS build
+          lipo -info "$APP/$EXE" | grep -q arm64
+          xcrun vtool -show-build "$APP/$EXE" | grep -q 'platform IOS$'
+          # Tauri runtime is linked in and the app is unsigned (SideStore will sign it)
+          [ "$(strings -a "$APP/$EXE" | grep -c -i tauri)" -gt 0 ] || { echo "::error::No Tauri runtime in binary"; exit 1; }
+          [ ! -e "$APP/_CodeSignature" ] || { echo "::error::Unexpected signature present"; exit 1; }
+          # Frontend: embedded in the binary by Tauri; if an assets folder is bundled it must contain index.html
+          if [ -d "$APP/assets" ]; then test -f "$APP/assets/index.html"; echo "assets/index.html present"; fi
+          test -f dist/index.html   # the frontend build Tauri embedded
+          du -h "$APP/$EXE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Memento-unsigned-ipa
+          path: Memento-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

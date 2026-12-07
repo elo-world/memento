@@ -71,3 +71,10 @@ No extra entitlements are needed for local notifications; the app asks permissio
 Verified here: core tests (18), frontend tests, production frontend build, `cargo check` of the Linux shell, UI smoke
 test in a browser with a stubbed backend (no JS errors, all 5 pages). **Not verified here:** running the Tauri app on
 Linux/iOS and the iOS-only notification code path (compiled only on an iOS target).
+
+## iOS without a Mac (GitHub Actions + SideStore)
+`.github/workflows/ios-unsigned.yml` (push to `main` or manual run) builds the native app on a macOS runner and
+uploads `Memento-unsigned-ipa` (an **unsigned** IPA). It is not installable as-is: open the SideStore app on your iPhone,
+add the IPA (download the artifact, unzip, transfer it) and SideStore signs it with your Apple ID. Free accounts: 7-day
+signing, refreshed by SideStore; max 3 sideloaded apps. No certificates or secrets are stored in GitHub; signing is
+disabled in CI via an xcconfig and a placeholder team id. Note: the `gen/` Xcode project is regenerated in CI (git-ignored).
