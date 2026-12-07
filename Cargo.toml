@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/memento-core"]
+exclude = ["src-tauri"]
+
+[profile.release]
+lto = true
+opt-level = "s"
+codegen-units = 1
+strip = true

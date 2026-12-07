@@ -1,0 +1,28 @@
+/* Design tokens. Light is default; [data-theme=dark] overrides. */
+:root {
+  --font-ui: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --r-sm: 8px; --r-md: 12px; --r-lg: 18px; --r-pill: 999px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+
+  --bg: #f7f4ee; --surface: #ffffff; --surface-2: #f1ede5; --line: #e6e0d4;
+  --ink: #1f1d1a; --ink-2: #5f594f; --ink-3: #8a8377;
+  --work: #d8492d; --work-soft: #fbe9e3; --work-ink: #ffffff;
+  --rest: #3f7d62; --rest-soft: #e4f0e9;
+  --warn: #b4571a; --danger: #c0392b;
+  --shadow: 0 1px 2px rgba(40, 30, 10, .05), 0 8px 24px -12px rgba(40, 30, 10, .12);
+  --s1: #d8492d; --s2: #3f7d62; --s3: #c18f1d; --s4: #3f6fa3; --s5: #8a5a9a; --s6: #8b8579;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --bg: #141311; --surface: #1d1b18; --surface-2: #26231f; --line: #34302a;
+  --ink: #f3efe7; --ink-2: #bdb6a8; --ink-3: #8c8579;
+  --work: #f0694a; --work-soft: #3a211b; --work-ink: #1a0f0b;
+  --rest: #6bb394; --rest-soft: #1c2e26;
+  --warn: #e39a5b; --danger: #ef7b6c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .6);
+  --s1: #f0694a; --s2: #6bb394; --s3: #e0b13f; --s4: #6f9fd6; --s5: #b98bc9; --s6: #9a9488;
+  color-scheme: dark;
+}

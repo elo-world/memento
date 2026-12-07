@@ -1,0 +1,20 @@
+[package]
+name = "memento"
+version = "0.1.0"
+edition = "2021"
+description = "Memento - local-first Pomodoro productivity app"
+
+[lib]
+name = "memento_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-notification = "2"
+memento-core = { path = "../crates/memento-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = "0.3"

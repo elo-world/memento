@@ -1,0 +1,26 @@
+.app { display: grid; grid-template-columns: 224px 1fr; height: 100%; }
+.nav { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-5) var(--sp-3); border-right: 1px solid var(--line); background: var(--bg); }
+.nav__brand { display: flex; align-items: center; gap: 10px; font: 500 22px var(--font-display); letter-spacing: -.02em; padding: 0 var(--sp-3) var(--sp-5); }
+.logo { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--work); position: relative; }
+.logo::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink); opacity: .85; }
+.nav__item { display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-3); border-radius: var(--r-md); color: var(--ink-2); font-weight: 500; transition: background .15s, color .15s; }
+.nav__item:hover { background: var(--surface-2); color: var(--ink); }
+.nav__item.is-on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.nav__item.is-on svg { color: var(--work); }
+.nav__live { margin-left: auto; font: 600 12px var(--font-ui); font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.nav__live.is-running { color: var(--work); }
+.main { overflow-y: auto; animation: enter .28s var(--ease); }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.page { max-width: 880px; margin: 0 auto; padding: var(--sp-6) var(--sp-6) var(--sp-7); display: flex; flex-direction: column; gap: var(--sp-5); }
+.page__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  .nav { flex-direction: row; order: 2; justify-content: space-around; padding: 6px 4px calc(6px + var(--safe-b)); border-right: 0; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); }
+  .nav__brand { display: none; }
+  .nav__item { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 11px; flex: 1; align-items: center; position: relative; border-radius: var(--r-sm); }
+  .nav__item.is-on { box-shadow: none; background: transparent; color: var(--work); }
+  .nav__live { position: absolute; top: -2px; right: 2px; margin: 0; font-size: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; }
+  .page { padding: calc(var(--sp-5) + var(--safe-t)) var(--sp-4) var(--sp-6); gap: var(--sp-4); }
+  .card { padding: var(--sp-4); }
+}
