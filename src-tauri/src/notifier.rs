@@ -84,10 +84,16 @@ pub fn replan(app: &AppHandle, db: &Db, now: i64) {
     let plan = db.plan_notifications(now).unwrap_or_default();
     // iOS keeps at most 64 pending local notifications.
     for p in plan.into_iter().take(60) {
-        let at = p.fire_at.max(now + 2_000);
+        let late = p.fire_at <= now;
+        if late && db.was_scheduled(&p.key).unwrap_or(false) {
+            // scheduled on an earlier plan and its time has passed: iOS already delivered it. Never schedule it again.
+            let _ = db.mark_notification_sent(&p.key, now);
+            continue;
+        }
+        let at = p.fire_at.max(now + 2_000); // a reminder that is already due (never scheduled before) fires once, now
         let Some(date) = plugin_date(at, tz) else { continue };
         let id = key_id(&p.key);
-        let _ = n
+        let scheduled = n
             .builder()
             .id(id)
             .title(&p.title)
@@ -95,6 +101,12 @@ pub fn replan(app: &AppHandle, db: &Db, now: i64) {
             .extra("route", p.route.clone())
             .schedule(Schedule::At { date, repeating: false, allow_while_idle: true })
             .show();
+        if scheduled.is_ok() {
+            let _ = db.mark_scheduled(&p.key, now);
+            if late {
+                let _ = db.mark_notification_sent(&p.key, now);
+            }
+        }
     }
 }
 #[cfg(desktop)]

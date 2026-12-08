@@ -165,6 +165,21 @@ fn reset_statistics(app: AppHandle, s: State<AppState>) -> R<()> {
     write(&app, &s, |d, n| d.reset_statistics(n))
 }
 
+// ---------- backup ----------
+#[tauri::command]
+fn export_data(s: State<AppState>) -> R<String> {
+    read(&s, |d| d.export_json(now_ms()))
+}
+/// Desktop: the UI picked a path with the save dialog; the contents were produced by `export_data`.
+#[tauri::command]
+fn write_export(path: String, contents: String) -> R<()> {
+    std::fs::write(path, contents).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn import_data(app: AppHandle, s: State<AppState>, json: String) -> R<ImportSummary> {
+    write(&app, &s, |d, n| d.import_json(&json, n))
+}
+
 // ---------- notifications ----------
 /// Route of a notification that fired recently (desktop cannot receive click events).
 #[tauri::command]
@@ -215,6 +230,7 @@ fn test_notification(app: AppHandle, delay_secs: u64) -> R<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -239,7 +255,7 @@ pub fn run() {
             get_settings, update_settings,
             timer_get, timer_start, timer_pause, timer_resume, timer_reset, timer_skip, timer_finish_early,
             timer_stop, timer_sync,
-            weekly_stats, home_summary, reset_statistics,
+            weekly_stats, home_summary, reset_statistics, export_data, write_export, import_data,
             take_pending_route, notification_permission, test_notification
         ])
         .run(tauri::generate_context!())

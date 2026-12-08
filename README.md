@@ -78,3 +78,6 @@ uploads `Memento-unsigned-ipa` (an **unsigned** IPA). It is not installable as-i
 add the IPA (download the artifact, unzip, transfer it) and SideStore signs it with your Apple ID. Free accounts: 7-day
 signing, refreshed by SideStore; max 3 sideloaded apps. No certificates or secrets are stored in GitHub; signing is
 disabled in CI via an xcconfig and a placeholder team id. Note: the `gen/` Xcode project is regenerated in CI (git-ignored).
+
+## Backup: export / import
+Settings → Data → **Export** writes one versioned JSON file (`{app, format, schemaVersion, exportedAt, settings, data}`) with tasks, projects, tags, presets, schedule history, all sessions, the event log and settings, so statistics are rebuilt exactly. On iOS it opens the share sheet (Save to Files, AirDrop…); on desktop a save dialog. **Import** validates the file, then *replaces* all data in a single transaction (a bad file changes nothing) and stops any running timer. The live timer and per-device notification bookkeeping are not exported. Files from a newer app version are refused.

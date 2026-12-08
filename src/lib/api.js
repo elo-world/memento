@@ -38,6 +38,9 @@ export const api = {
   weeklyStats: (dayStarts, prevStart) => c('weekly_stats', { dayStarts, prevStart }),
   homeSummary: (dayStart, dayEnd, tzOffsetMin) => c('home_summary', { dayStart, dayEnd, tzOffsetMin }),
 
+  exportData: () => c('export_data'),
+  writeExport: (path, contents) => c('write_export', { path, contents }),
+  importData: (json) => c('import_data', { json }),
   resetStatistics: () => c('reset_statistics'),
 
   takePendingRoute: () => c('take_pending_route'),

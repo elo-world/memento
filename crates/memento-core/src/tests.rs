@@ -412,3 +412,94 @@ fn auto_start_plans_the_whole_chain_of_notifications() {
     assert_eq!(p.iter().take(3).map(|x| x.fire_at).collect::<Vec<_>>(), vec![T0 + MIN, T0 + 2 * MIN, T0 + 3 * MIN]);
     assert_eq!(p.iter().take(3).map(|x| x.title.as_str()).collect::<Vec<_>>(), vec!["Time to rest", "Back to work", "Time to rest"]);
 }
+
+#[test]
+fn scheduled_markers_are_independent_of_sent_keys() {
+    let d = db();
+    assert!(!d.was_scheduled("k").unwrap());
+    assert!(d.mark_scheduled("k", T0).unwrap());
+    assert!(d.was_scheduled("k").unwrap());
+    assert!(!d.mark_scheduled("k", T0).unwrap());
+    // a scheduling marker must not hide the notification from planning
+    let mut i = ti("X");
+    i.scheduled_at = Some(T0 + 60 * MIN);
+    let t = d.create_task(&i, T0).unwrap();
+    let key = format!("task-{}-{}", t.id, T0 + 60 * MIN);
+    d.mark_scheduled(&key, T0).unwrap();
+    assert!(d.plan_notifications(T0).unwrap().iter().any(|p| p.key == key));
+}
+
+fn populated() -> (Db, Vec<i64>) {
+    let d = db();
+    let p = d.create_project(&ProjectInput { name: "Proj".into(), description: "d".into(), color: Some("#123456".into()) }, MON).unwrap();
+    let mut i = ti("Alpha");
+    i.project_id = Some(p.id);
+    i.tags = vec!["x".into(), "y".into()];
+    i.scheduled_at = Some(MON + 5 * DAY_MS);
+    i.estimated_pomodoros = Some(3);
+    let a = d.create_task(&i, MON).unwrap();
+    let b = d.create_task(&ti("Beta \"quoted\" é日本"), MON).unwrap();
+    let t = MON + DAY_MS + 10 * 3_600_000;
+    d.timer_start(a.id, t).unwrap();
+    d.timer_finish_early(t + 20 * MIN).unwrap();
+    d.timer_stop(t + 25 * MIN).unwrap();
+    d.set_task_done(b.id, true, t + 30 * MIN).unwrap();
+    d.create_preset(&PresetInput { name: "Mine".into(), work_min: 40, rest_min: 8, long_rest_min: 0, sessions_before_long: 4 }, 0).unwrap();
+    let mut s = d.get_settings().unwrap();
+    s.theme = "dark".into();
+    s.reminder_lead_min = 15;
+    d.update_settings(&s).unwrap();
+    (d, vec![a.id, b.id])
+}
+
+#[test]
+fn export_import_round_trip_preserves_everything() {
+    let (src, _) = populated();
+    let json = src.export_json(T0).unwrap();
+    let dst = db(); // fresh DB with only seeded defaults
+    dst.create_task(&ti("Will be replaced"), T0).unwrap();
+    let sum = dst.import_json(&json, T0 + MIN).unwrap();
+    assert_eq!((sum.tasks, sum.projects, sum.sessions), (2, 1, 2));
+    assert_eq!(dst.list_tasks().unwrap(), src.list_tasks().unwrap());
+    assert_eq!(dst.list_projects().unwrap(), src.list_projects().unwrap());
+    assert_eq!(dst.list_presets().unwrap(), src.list_presets().unwrap());
+    assert_eq!(dst.list_tags().unwrap(), src.list_tags().unwrap());
+    let (s, d2) = (src.get_settings().unwrap(), dst.get_settings().unwrap());
+    assert_eq!((s.theme, s.reminder_lead_min), (d2.theme, d2.reminder_lead_min));
+    let days: Vec<i64> = (0..8).map(|i| MON + i * DAY_MS).collect();
+    let (w1, w2) = (src.weekly_stats(&days, MON - 7 * DAY_MS, T0).unwrap(), dst.weekly_stats(&days, MON - 7 * DAY_MS, T0).unwrap());
+    assert_eq!((w1.current, w1.daily, w1.by_task), (w2.current, w2.daily, w2.by_task));
+    // the restored database keeps working (ids/sequences intact)
+    let n = dst.create_task(&ti("New after import"), T0).unwrap();
+    assert!(dst.list_tasks().unwrap().iter().filter(|t| t.id == n.id).count() == 1);
+    // exporting again yields the same data tables
+    let again: serde_json::Value = serde_json::from_str(&dst.export_json(T0).unwrap()).unwrap();
+    assert_eq!(again["data"]["pomodoro_sessions"], serde_json::from_str::<serde_json::Value>(&json).unwrap()["data"]["pomodoro_sessions"]);
+}
+
+#[test]
+fn import_rejects_bad_files_and_changes_nothing() {
+    let (d, _) = populated();
+    let before = d.list_tasks().unwrap();
+    for bad in ["not json", "{}", r#"{"app":"other","format":1}"#, r#"{"app":"memento","format":99,"schemaVersion":2,"data":{}}"#,
+                r#"{"app":"memento","format":1,"schemaVersion":999,"data":{}}"#, r#"{"app":"memento","format":1,"schemaVersion":2}"#] {
+        assert!(d.import_json(bad, T0).is_err(), "{bad}");
+    }
+    // corrupt content mid-way (bad row) rolls back completely
+    let mut doc: serde_json::Value = serde_json::from_str(&d.export_json(T0).unwrap()).unwrap();
+    doc["data"]["tasks"][0]["project_id"] = serde_json::json!(424242); // violates a foreign key
+    assert!(d.import_json(&doc.to_string(), T0).is_err());
+    assert_eq!(d.list_tasks().unwrap(), before);
+    assert_eq!(d.timer_state().unwrap().status, TimerStatus::Idle);
+}
+
+#[test]
+fn import_stops_running_timer() {
+    let (src, _) = populated();
+    let json = src.export_json(T0).unwrap();
+    let d = db();
+    let t = d.create_task(&ti("Running"), T0).unwrap();
+    d.timer_start(t.id, T0).unwrap();
+    d.import_json(&json, T0 + MIN).unwrap();
+    assert_eq!(d.timer_state().unwrap().status, TimerStatus::Idle);
+}

@@ -48,6 +48,15 @@ impl Db {
         )? == 1)
     }
 
+    /// iOS bookkeeping: remember that a notification was handed to the OS scheduler, so that when its time has
+    /// passed on a later re-plan we know the OS already delivered it (instead of scheduling it again).
+    pub fn was_scheduled(&self, key: &str) -> Result<bool> {
+        self.is_sent(&format!("sched:{key}"))
+    }
+    pub fn mark_scheduled(&self, key: &str, now: i64) -> Result<bool> {
+        self.mark_notification_sent(&format!("sched:{key}"), now)
+    }
+
     pub fn phase_change_notification(&self, c: &PhaseChange) -> Option<Planned> {
         let (title, body) = phase_text(c.from, c.to, c.next_minutes, c.task_title.as_deref().unwrap_or("Memento"));
         Some(Planned {

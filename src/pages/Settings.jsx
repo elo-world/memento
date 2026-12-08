@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
 import Icon from '../components/Icon';
+import { save } from '@tauri-apps/plugin-dialog';
 import { Confirm, Field, Modal, Segmented } from '../components/ui';
 
 function Toggle({ checked, onChange, label, hint }) {
@@ -52,6 +53,35 @@ export default function Settings() {
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [pending, setPending] = useState(null); // { json, summary } awaiting import confirmation
+  const fileRef = useRef(null);
+  const exportData = async () => {
+    try {
+      const json = await api.exportData();
+      const name = `memento-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) { // iOS: share sheet → Save to Files / AirDrop
+        await navigator.share({ files: [file], title: name });
+      } else {
+        const path = await save({ defaultPath: name, filters: [{ name: 'Memento backup', extensions: ['json'] }] });
+        if (!path) return;
+        await api.writeExport(path, json);
+        toast('Backup saved');
+      }
+    } catch (e) { if (e?.name !== 'AbortError') toast(String(e?.message ?? e), 'error'); }
+  };
+  const pickFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const json = await f.text();
+      const d = JSON.parse(json);
+      if (d.app !== 'memento') throw new Error('This file is not a Memento backup');
+      const n = (t) => d.data?.[t]?.length ?? 0;
+      setPending({ json, tasks: n('tasks'), projects: n('projects'), sessions: n('pomodoro_sessions'), at: d.exportedAt });
+    } catch (err) { toast(err instanceof SyntaxError ? 'Not a valid backup file' : String(err.message), 'error'); }
+  };
   useEffect(() => { api.notificationPermission(false).then(setPerm).catch(() => setPerm('unavailable')); }, []);
   if (!settings) return null;
   const upd = (patch) => act(() => api.updateSettings({ ...settings, ...patch }));
@@ -129,6 +159,15 @@ export default function Settings() {
           <span><strong>Reset statistics</strong><small>Erases all tracked time, pomodoros and history. Your tasks, projects and presets are kept.</small></span>
           <button className="btn btn--danger-ghost" onClick={() => setResetOpen(true)}>Reset…</button>
         </div>
+        <div className="row">
+          <span><strong>Export data</strong><small>Save everything (tasks, projects, presets, history, settings) to a single file.</small></span>
+          <button className="btn" onClick={exportData}>Export…</button>
+        </div>
+        <div className="row">
+          <span><strong>Import data</strong><small>Restore from a Memento backup. This replaces all current data.</small></span>
+          <button className="btn" onClick={() => fileRef.current?.click()}>Import…</button>
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={pickFile} />
+        </div>
       </section>
 
       <section className="card">
@@ -139,6 +178,9 @@ export default function Settings() {
       {resetOpen && <Confirm title="Reset all statistics?" confirmLabel="Reset statistics"
         text="All tracked work and rest time, pomodoro counts, project totals and weekly history will be permanently erased, and any running timer is stopped. Tasks, projects and presets stay. This cannot be undone."
         onConfirm={() => act(() => api.resetStatistics(), 'Statistics reset')} onClose={() => setResetOpen(false)} />}
+      {pending && <Confirm title="Replace all data with this backup?" confirmLabel="Import and replace"
+        text={`The backup has ${pending.tasks} tasks, ${pending.projects} projects and ${pending.sessions} sessions${pending.at ? `, exported ${new Date(pending.at).toLocaleString()}` : ''}. Everything currently in Memento will be replaced, and any running timer is stopped. Export first if you want to keep the current data.`}
+        onConfirm={() => act(() => api.importData(pending.json), 'Data imported')} onClose={() => setPending(null)} />}
       {edit && <PresetForm preset={edit.id ? edit : null} onClose={() => setEdit(null)} />}
       {del && <Confirm title="Delete preset?" text={`Tasks using “${del.name}” will fall back to the default timer.`}
         onConfirm={() => act(() => api.deletePreset(del.id), 'Preset deleted')} onClose={() => setDel(null)} />}
