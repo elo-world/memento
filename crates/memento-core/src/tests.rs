@@ -33,7 +33,7 @@ fn migrations_and_default_presets() {
     let path = dir.path().join("m.db");
     {
         let d = Db::open(&path).unwrap();
-        assert_eq!(d.schema_version().unwrap(), 1);
+        assert_eq!(d.schema_version().unwrap(), 2);
         let p = d.list_presets().unwrap();
         assert_eq!((p[0].work_min, p[0].rest_min), (25, 5));
         assert_eq!((p[1].work_min, p[1].rest_min), (50, 10));
@@ -337,4 +337,78 @@ fn notifications_can_be_disabled() {
     s.notifications_enabled = false;
     d.update_settings(&s).unwrap();
     assert!(d.plan_notifications(T0).unwrap().is_empty());
+}
+
+#[test]
+fn deleting_a_task_removes_it_from_statistics() {
+    let d = db();
+    let a = d.create_task(&ti("A"), MON).unwrap();
+    let b = d.create_task(&ti("B"), MON).unwrap();
+    for (t, h) in [(&a, 10), (&b, 12)] {
+        let at = MON + DAY_MS + h * 3_600_000;
+        d.timer_start(t.id, at).unwrap();
+        d.timer_finish_early(at + 10 * MIN).unwrap();
+        d.timer_stop(at + 10 * MIN).unwrap();
+    }
+    let days: Vec<i64> = (0..8).map(|i| MON + i * DAY_MS).collect();
+    let now = MON + 3 * DAY_MS;
+    assert_eq!(d.weekly_stats(&days, MON - 7 * DAY_MS, now).unwrap().current.work_ms, 20 * MIN);
+    d.delete_task(a.id, now).unwrap();
+    let w = d.weekly_stats(&days, MON - 7 * DAY_MS, now).unwrap();
+    assert_eq!((w.current.work_ms, w.current.pomodoros), (10 * MIN, 1));
+    assert!(w.by_task.iter().all(|s| s.label == "B"));
+    // deleting the task being timed stops the timer cleanly
+    d.timer_start(b.id, now).unwrap();
+    d.delete_task(b.id, now + MIN).unwrap();
+    assert_eq!(d.timer_state().unwrap().status, TimerStatus::Idle);
+    assert_eq!(d.weekly_stats(&days, MON - 7 * DAY_MS, now + 2 * MIN).unwrap().current.work_ms, 0);
+}
+
+#[test]
+fn reset_statistics_zeroes_history_but_keeps_tasks() {
+    let d = db();
+    let p = d.create_project(&ProjectInput { name: "P".into(), description: "".into(), color: None }, MON).unwrap();
+    let mut i = ti("A");
+    i.project_id = Some(p.id);
+    let a = d.create_task(&i, MON).unwrap();
+    let t = MON + DAY_MS + 10 * 3_600_000;
+    d.timer_start(a.id, t).unwrap();
+    d.timer_finish_early(t + 10 * MIN).unwrap(); // leaves a running rest phase
+    d.set_task_done(a.id, true, t + 11 * MIN).unwrap();
+    let days: Vec<i64> = (0..8).map(|i| MON + i * DAY_MS).collect();
+    let now = t + 20 * MIN;
+    assert_eq!(d.weekly_stats(&days, MON - 7 * DAY_MS, now).unwrap().current.completed_tasks, 1);
+
+    d.reset_statistics(now).unwrap();
+    let w = d.weekly_stats(&days, MON - 7 * DAY_MS, now + MIN).unwrap();
+    assert_eq!((w.current.work_ms, w.current.rest_ms, w.current.pomodoros, w.current.completed_tasks), (0, 0, 0, 0));
+    assert_eq!(d.timer_state().unwrap().status, TimerStatus::Idle);
+    let task = d.get_task(a.id).unwrap(); // task itself survives, with zeroed tracking
+    assert_eq!((task.spent_ms, task.completed_pomodoros, task.status.as_str()), (0, 0, "done"));
+    assert_eq!(d.get_project(p.id).unwrap().total_ms, 0);
+    // new activity after the reset is counted normally
+    let b = d.create_task(&ti("B"), now).unwrap();
+    d.timer_start(b.id, now + 2 * MIN).unwrap();
+    d.timer_finish_early(now + 7 * MIN).unwrap();
+    d.set_task_done(b.id, true, now + 8 * MIN).unwrap();
+    let w = d.weekly_stats(&days, MON - 7 * DAY_MS, now + 9 * MIN).unwrap();
+    assert_eq!((w.current.work_ms, w.current.completed_tasks), (5 * MIN, 1));
+}
+
+#[test]
+fn auto_start_plans_the_whole_chain_of_notifications() {
+    let d = db();
+    let mut i = ti("A");
+    i.preset_id = Some(preset(&d, 1, 1, 0, 4));
+    let t = d.create_task(&i, T0).unwrap();
+    d.timer_start(t.id, T0).unwrap();
+    let ph = |d: &Db| d.plan_notifications(T0).unwrap().into_iter().filter(|p| p.key.starts_with("phase-")).collect::<Vec<_>>();
+    assert_eq!(ph(&d).len(), 1); // manual mode: only the running phase (rest waits for you to start it)
+    let mut s = d.get_settings().unwrap();
+    s.auto_start_next = true;
+    d.update_settings(&s).unwrap();
+    let p = ph(&d);
+    assert_eq!(p.len(), 8);
+    assert_eq!(p.iter().take(3).map(|x| x.fire_at).collect::<Vec<_>>(), vec![T0 + MIN, T0 + 2 * MIN, T0 + 3 * MIN]);
+    assert_eq!(p.iter().take(3).map(|x| x.title.as_str()).collect::<Vec<_>>(), vec!["Time to rest", "Back to work", "Time to rest"]);
 }

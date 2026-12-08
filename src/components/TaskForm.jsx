@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, taskToInput } from '../lib/api';
 import { useStore } from '../lib/store';
-import { Field, Modal, Segmented } from './ui';
+import { Confirm, Field, Modal, Segmented } from './ui';
 import ScheduleField from './ScheduleField';
 import Icon from './Icon';
 
@@ -18,6 +18,7 @@ export default function TaskForm({ task, initial = {}, onClose, onSaved }) {
   }));
   const [tagText, setTagText] = useState('');
   const [newProject, setNewProject] = useState(null);
+  const [confirmDel, setConfirmDel] = useState(false);
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const defaultPreset = presets.find((p) => p.id === settings?.defaultPresetId);
 
@@ -48,6 +49,7 @@ export default function TaskForm({ task, initial = {}, onClose, onSaved }) {
       title={task ? 'Edit task' : 'New task'} onClose={onClose} wide
       footer={
         <>
+          {task && <button type="button" className="btn btn--danger-ghost" style={{ marginRight: 'auto' }} onClick={() => setConfirmDel(true)}><Icon name="trash" size={15} /> Delete</button>}
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="submit" form="task-form" className="btn btn--primary" disabled={!f.title.trim()}>
             {task ? 'Save' : 'Create task'}
@@ -116,6 +118,8 @@ export default function TaskForm({ task, initial = {}, onClose, onSaved }) {
             onChange={(e) => set('estimatedPomodoros')(e.target.value ? Math.max(1, Number(e.target.value)) : null)} />
         </Field>
       </form>
+      {confirmDel && <Confirm title="Delete task?" text={`“${task.title}” and all time tracked on it will be permanently removed, including from your statistics.`}
+        onConfirm={async () => { if (await act(() => api.deleteTask(task.id), 'Task deleted') !== undefined) onClose(); }} onClose={() => setConfirmDel(false)} />}
     </Modal>
   );
 }

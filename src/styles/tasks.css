@@ -13,10 +13,10 @@
 .task__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--ink-3); align-items: center; }
 .meta { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .meta--late { color: var(--warn); }
-.task__actions { display: flex; opacity: .35; transition: opacity .15s; }
+.task__actions { display: flex; opacity: .6; transition: opacity .15s; }
 .task:hover .task__actions, .task:focus-within .task__actions { opacity: 1; }
 @media (hover: none) { .task__actions { opacity: 1; } }
-@media (max-width: 560px) { .task__actions .icon-btn:nth-child(n+2) { display: none; } }
+@media (max-width: 560px) { .task__actions .icon-btn { width: 30px; } .task { padding: var(--sp-3); gap: var(--sp-2); } }
 .check { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.7px solid var(--ink-3); display: grid; place-items: center; color: #fff; transition: all .15s; }
 .check:hover { border-color: var(--rest); } .check.is-on { background: var(--rest); border-color: var(--rest); }
 .prio { display: inline-flex; } .prio--1 { color: var(--ink-3); } .prio--2 { color: var(--s3); } .prio--3 { color: var(--work); }
@@ -53,3 +53,7 @@
 .preset__main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .preset small { color: var(--ink-3); font-size: 13px; }
 .preset input { accent-color: var(--work); width: 18px; height: 18px; }
+
+.quickadd { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--ink-3); transition: border-color .15s; }
+.quickadd:focus-within { border-style: solid; border-color: var(--work); color: var(--work); }
+.quickadd input { border: 0; background: transparent; box-shadow: none !important; padding-left: 0; min-height: 46px; color: var(--ink); }

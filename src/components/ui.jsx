@@ -5,12 +5,17 @@ import { useStore } from '../lib/store';
 
 export function Modal({ title, onClose, children, footer, wide = false }) {
   const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose; // always call the latest handler without re-running the effect
+  // Runs once on open. (It used to re-run on every render and re-focus the first control, stealing focus while typing.)
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
-    ref.current?.querySelector('input,textarea,select,button')?.focus();
+    const m = ref.current;
+    (m?.querySelector('.modal__body input:not([type=checkbox]):not([type=radio]), .modal__body textarea, .modal__body select') ??
+      m?.querySelector('.modal__foot .btn--primary, .modal__foot button'))?.focus({ preventScroll: true });
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>

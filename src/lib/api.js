@@ -38,7 +38,10 @@ export const api = {
   weeklyStats: (dayStarts, prevStart) => c('weekly_stats', { dayStarts, prevStart }),
   homeSummary: (dayStart, dayEnd, tzOffsetMin) => c('home_summary', { dayStart, dayEnd, tzOffsetMin }),
 
+  resetStatistics: () => c('reset_statistics'),
+
   takePendingRoute: () => c('take_pending_route'),
+  testNotification: (delaySecs = 10) => c('test_notification', { delaySecs }),
   notificationPermission: (request) => c('notification_permission', { request }),
 };
 

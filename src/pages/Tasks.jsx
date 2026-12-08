@@ -94,6 +94,15 @@ export default function Tasks() {
   const [q, setQ] = useState('');
   const [form, setForm] = useState(null); // {task?}
   const [del, setDel] = useState(null);
+  const [quick, setQuick] = useState('');
+
+  const addQuick = async (e) => {
+    e.preventDefault();
+    if (!quick.trim()) return;
+    const ok = await act(() => api.createTask({ title: quick.trim(), description: '', projectId: project && project !== 'none' ? Number(project) : null,
+      presetId: null, priority: 0, estimatedPomodoros: null, scheduledAt: null, dueAt: null, tags: tag ? [tag] : [] }));
+    if (ok) setQuick('');
+  };
 
   const filtered = useMemo(() => tasks.filter((t) =>
     (project === '' || (project === 'none' ? t.projectId == null : t.projectId === Number(project))) &&
@@ -115,6 +124,13 @@ export default function Tasks() {
         <h1>Tasks</h1>
         {tab !== 'projects' && <button className="btn btn--primary" onClick={() => setForm({})}><Icon name="plus" size={16} /> New task</button>}
       </header>
+
+      {tab === 'open' && (
+        <form className="quickadd" onSubmit={addQuick}>
+          <Icon name="plus" size={18} />
+          <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Add a task and press Enter" aria-label="Quick add task" />
+        </form>
+      )}
 
       <Segmented label="View" value={tab} onChange={setTab} options={[
         { value: 'open', label: `Open · ${tasks.filter((t) => t.status === 'open').length}` },
@@ -171,7 +187,7 @@ export default function Tasks() {
       )}
 
       {form && <TaskForm task={form.task} onClose={() => setForm(null)} />}
-      {del && <Confirm title="Delete task?" text={`“${del.title}” will be removed from your lists. Time already tracked stays in your statistics.`}
+      {del && <Confirm title="Delete task?" text={`“${del.title}” and all time tracked on it will be permanently removed, including from your statistics.`}
         onConfirm={() => act(() => api.deleteTask(del.id), 'Task deleted')} onClose={() => setDel(null)} />}
     </div>
   );

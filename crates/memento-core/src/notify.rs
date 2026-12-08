@@ -67,20 +67,28 @@ impl Db {
         }
         let mut out: Vec<Planned> = vec![];
 
-        // 1. running timer phase end
+        // 1. running timer: end of this phase and, with auto-start, the whole chain that will follow
+        //    (iOS can only deliver what was scheduled in advance, so chain them while the app is closed)
         let t = self.timer_state()?;
         if let (TimerStatus::Running, Some(rs), Some(sid)) = (t.status, t.run_started_at, t.session_id) {
-            let at = rs + (t.planned_ms - t.elapsed_ms);
-            let counted = t.phase == Phase::Work;
-            let (np, _) = next_phase(&t, counted);
-            let next = if np == Phase::Work && t.task_id.and_then(|i| self.get_task(i).ok()).map_or(true, |k| k.status == "done") {
-                None
-            } else {
-                Some(np)
-            };
-            let title = t.task_id.and_then(|i| self.get_task(i).ok()).map(|k| k.title).unwrap_or_default();
-            let (ti, bo) = phase_text(t.phase, next, phase_ms(&t, np) / 60_000, &title);
-            out.push(Planned { key: format!("phase-{sid}"), fire_at: at, title: ti, body: bo, route: "/work".into() });
+            let task = t.task_id.and_then(|i| self.get_task(i).ok());
+            let title = task.as_ref().map(|k| k.title.clone()).unwrap_or_default();
+            let open = task.map_or(false, |k| k.status == "open");
+            let mut st = t.clone();
+            let mut at = rs + (t.planned_ms - t.elapsed_ms);
+            for n in 0..8 {
+                let (np, cyc) = next_phase(&st, st.phase == Phase::Work);
+                let next = if np == Phase::Work && !open { None } else { Some(np) };
+                let (ti, bo) = phase_text(st.phase, next, phase_ms(&st, np) / 60_000, &title);
+                let key = if n == 0 { format!("phase-{sid}") } else { format!("phase-{sid}-{n}") };
+                out.push(Planned { key, fire_at: at, title: ti, body: bo, route: "/work".into() });
+                if !s.auto_start_next || next.is_none() {
+                    break;
+                }
+                st.phase = np;
+                st.cycle_count = cyc;
+                at += phase_ms(&st, np);
+            }
         }
 
         // 2. scheduled-task reminders

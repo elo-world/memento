@@ -51,6 +51,7 @@ export default function Settings() {
   const [perm, setPerm] = useState('…');
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
+  const [resetOpen, setResetOpen] = useState(false);
   useEffect(() => { api.notificationPermission(false).then(setPerm).catch(() => setPerm('unavailable')); }, []);
   if (!settings) return null;
   const upd = (patch) => act(() => api.updateSettings({ ...settings, ...patch }));
@@ -103,6 +104,10 @@ export default function Settings() {
             <button className="btn" onClick={async () => { const r = await api.notificationPermission(true); setPerm(r); if (r !== 'granted') toast('Enable notifications for Memento in system settings', 'error'); }}>Allow</button>
           </div>
         )}
+        <div className="row">
+          <span><strong>Test notification</strong><small>iPhone: arrives in 10 s — switch apps or lock the screen to check. Linux: shows now.</small></span>
+          <button className="btn" onClick={async () => { try { await api.testNotification(); toast('Scheduled — lock your phone / switch apps and wait ~10 s'); } catch (e) { toast(String(e), 'error'); } }}>Send test</button>
+        </div>
         <Field label="Remind me before scheduled tasks">
           <select value={settings.reminderLeadMin} onChange={(e) => upd({ reminderLeadMin: Number(e.target.value) })} style={{ maxWidth: 200 }}>
             {[0, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m === 0 ? 'At start time' : `${m} minutes before`}</option>)}
@@ -119,10 +124,21 @@ export default function Settings() {
       </section>
 
       <section className="card">
+        <h2>Data</h2>
+        <div className="row">
+          <span><strong>Reset statistics</strong><small>Erases all tracked time, pomodoros and history. Your tasks, projects and presets are kept.</small></span>
+          <button className="btn btn--danger-ghost" onClick={() => setResetOpen(true)}>Reset…</button>
+        </div>
+      </section>
+
+      <section className="card">
         <h2>About</h2>
         <p className="muted">Memento stores everything on this device in a local database. No account, no network. Version 0.1.0.</p>
       </section>
 
+      {resetOpen && <Confirm title="Reset all statistics?" confirmLabel="Reset statistics"
+        text="All tracked work and rest time, pomodoro counts, project totals and weekly history will be permanently erased, and any running timer is stopped. Tasks, projects and presets stay. This cannot be undone."
+        onConfirm={() => act(() => api.resetStatistics(), 'Statistics reset')} onClose={() => setResetOpen(false)} />}
       {edit && <PresetForm preset={edit.id ? edit : null} onClose={() => setEdit(null)} />}
       {del && <Confirm title="Delete preset?" text={`Tasks using “${del.name}” will fall back to the default timer.`}
         onConfirm={() => act(() => api.deletePreset(del.id), 'Preset deleted')} onClose={() => setDel(null)} />}

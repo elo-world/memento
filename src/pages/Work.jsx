@@ -84,6 +84,15 @@ export default function Work() {
 function Active() {
 const { timer, activeTask, presets, projects, elapsed, remaining, now, act, openFinish } = useStore();
   const t = timer;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code !== 'Space' || e.repeat || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName) || document.querySelector('.modal')) return;
+      e.preventDefault();
+      act(() => (t.status === 'running' ? api.timerPause() : api.timerResume()));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [t.status, act]);
   const isWork = t.phase === 'work';
   const awaiting = t.status === 'paused' && t.sessionId == null;
   const project = projects.find((p) => p.id === activeTask.projectId);

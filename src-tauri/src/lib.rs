@@ -160,6 +160,11 @@ fn home_summary(s: State<AppState>, day_start: i64, day_end: i64, tz_offset_min:
     })
 }
 
+#[tauri::command]
+fn reset_statistics(app: AppHandle, s: State<AppState>) -> R<()> {
+    write(&app, &s, |d, n| d.reset_statistics(n))
+}
+
 // ---------- notifications ----------
 /// Route of a notification that fired recently (desktop cannot receive click events).
 #[tauri::command]
@@ -175,10 +180,34 @@ fn take_pending_route(s: State<AppState>) -> Option<String> {
 fn notification_permission(app: AppHandle, request: bool) -> String {
     let n = app.notification();
     let state = if request { n.request_permission() } else { n.permission_state() };
-    match state {
+    let state = match state {
         Ok(p) => p.to_string(),
         Err(_) => "denied".into(),
+    };
+    if request && state == "granted" {
+        // notifications planned before permission existed were dropped by the OS: plan again
+        let st = app.state::<AppState>();
+        if let Ok(db) = st.db.lock() {
+            notifier::replan(&app, &db, now_ms());
+        };
     }
+    state
+}
+
+/// Test notification. On iOS it is *scheduled* `delay_secs` ahead (the same path timers use, delivered by the OS
+/// even if the app is in the background); on desktop it is shown immediately. Returns the OS error if it fails.
+#[tauri::command]
+fn test_notification(app: AppHandle, delay_secs: u64) -> R<()> {
+    let b = app.notification().builder().title("Memento").body("Notifications are working.");
+    #[cfg(mobile)]
+    let b = {
+        use tauri_plugin_notification::Schedule;
+        let date = time::OffsetDateTime::now_utc() + time::Duration::seconds(delay_secs as i64);
+        b.schedule(Schedule::At { date, repeating: false, allow_while_idle: true })
+    };
+    #[cfg(desktop)]
+    let _ = delay_secs;
+    b.show().map_err(|e| format!("Could not show a notification: {e}"))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -209,8 +238,8 @@ pub fn run() {
             get_settings, update_settings,
             timer_get, timer_start, timer_pause, timer_resume, timer_reset, timer_skip, timer_finish_early,
             timer_stop, timer_sync,
-            weekly_stats, home_summary,
-            take_pending_route, notification_permission
+            weekly_stats, home_summary, reset_statistics,
+            take_pending_route, notification_permission, test_notification
         ])
         .run(tauri::generate_context!())
         .expect("error while running Memento");

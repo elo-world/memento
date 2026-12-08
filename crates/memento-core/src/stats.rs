@@ -103,6 +103,9 @@ impl Db {
     }
 
     fn completed_tasks_between(&self, from: i64, to: i64) -> Result<i64> {
+        // completions before the last statistics reset are not counted
+        let reset = self.get_setting("stats_reset_at")?.and_then(|v| v.parse().ok()).unwrap_or(0);
+        let from = from.max(reset);
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM tasks WHERE status='done' AND deleted_at IS NULL AND completed_at>=?1 AND completed_at<?2",
             [from, to],
@@ -229,6 +232,19 @@ impl Db {
             pomodoros: t.pomodoros,
             streak_days: streak,
             best_day_ms,
+        })
+    }
+
+    /// Erase all recorded history (sessions, events, schedule history). Tasks, projects and presets are kept;
+    /// task time, pomodoro counts, project totals and all charts start from zero. Stops any running timer.
+    pub fn reset_statistics(&self, now: i64) -> Result<()> {
+        self.atomic(|| {
+            self.timer_stop(now)?;
+            for q in ["DELETE FROM pomodoro_sessions", "DELETE FROM productivity_events", "DELETE FROM task_schedules"] {
+                self.conn.execute(q, [])?;
+            }
+            self.set_setting("stats_reset_at", &now.to_string())?;
+            self.log_event("statistics_reset", None, None, serde_json::json!({}), now)
         })
     }
 }

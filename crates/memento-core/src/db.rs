@@ -11,7 +11,10 @@ pub fn now_ms() -> i64 {
 
 /// Ordered migrations. Index i upgrades schema version i -> i+1 (tracked via PRAGMA user_version).
 /// Append new files here; never edit a released one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/001_init.sql"),
+    include_str!("../migrations/002_purge_deleted_tasks.sql"),
+];
 
 pub struct Db {
     pub(crate) conn: Connection,

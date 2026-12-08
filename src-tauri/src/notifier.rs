@@ -20,7 +20,9 @@ fn remember_route(app: &AppHandle, route: &str) {
 #[cfg(desktop)]
 fn show(app: &AppHandle, p: &Planned) {
     remember_route(app, &p.route);
-    let _ = app.notification().builder().title(&p.title).body(&p.body).show();
+    if let Err(e) = app.notification().builder().title(&p.title).body(&p.body).show() {
+        eprintln!("[memento] notification failed: {e}");
+    }
 }
 #[cfg(mobile)]
 fn show(_app: &AppHandle, _p: &Planned) {

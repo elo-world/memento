@@ -166,15 +166,24 @@ impl Db {
         })
     }
 
-    /// Soft delete: sessions and events stay so history/statistics are preserved.
+    /// Permanently delete a task together with its sessions, schedule history and events,
+    /// so it also disappears from every statistic. (Stops the timer if it was running on this task.)
     pub fn delete_task(&self, id: i64, now: i64) -> Result<()> {
         self.atomic(|| {
             self.get_task(id)?;
             if self.timer_state()?.task_id == Some(id) {
                 self.timer_stop(now)?;
             }
-            self.conn.execute("UPDATE tasks SET deleted_at=?2 WHERE id=?1", params![id, now])?;
-            self.log_event("task_deleted", Some(id), None, json!({}), now)
+            for q in [
+                "DELETE FROM pomodoro_sessions WHERE task_id=?1",
+                "DELETE FROM productivity_events WHERE task_id=?1",
+                "DELETE FROM task_schedules WHERE task_id=?1",
+                "DELETE FROM task_tags WHERE task_id=?1",
+                "DELETE FROM tasks WHERE id=?1",
+            ] {
+                self.conn.execute(q, [id])?;
+            }
+            Ok(())
         })
     }
 

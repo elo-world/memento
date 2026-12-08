@@ -82,7 +82,10 @@ export function StoreProvider({ children }) {
     syncing.current = true;
     try {
       const changes = await api.timerSync();
-      changes.forEach((c) => c.from === 'work' && onWorkEnded(c.taskId, c.sessionId));
+      changes.forEach((c) => {
+        if (c.from === 'work') onWorkEnded(c.taskId, c.sessionId);
+        else toast(c.to === 'work' ? 'Break over — back to work' : 'Break over');
+      });
       await refresh();
     } catch (e) {
       toast(String(e), 'error');
@@ -122,6 +125,16 @@ export function StoreProvider({ children }) {
       un();
     };
   }, [sync, refresh, consumePendingRoute]);
+
+  // ask the OS for notification permission once (iOS never shows the prompt otherwise)
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!ready || asked.current || !data.settings?.notificationsEnabled) return;
+    asked.current = true;
+    api.notificationPermission(false)
+      .then((p) => (p === 'prompt' || p === 'default' ? api.notificationPermission(true) : p))
+      .catch(() => {});
+  }, [ready, data.settings?.notificationsEnabled]);
 
   // theme
   useEffect(() => {
