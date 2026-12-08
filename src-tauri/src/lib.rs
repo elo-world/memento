@@ -202,7 +202,8 @@ fn test_notification(app: AppHandle, delay_secs: u64) -> R<()> {
     #[cfg(mobile)]
     let b = {
         use tauri_plugin_notification::Schedule;
-        let date = time::OffsetDateTime::now_utc() + time::Duration::seconds(delay_secs as i64);
+        let tz = app.state::<AppState>().db.lock().ok().and_then(|d| d.get_settings().ok()).map(|x| x.tz_offset_min).unwrap_or(0);
+        let date = notifier::plugin_date(now_ms() + delay_secs as i64 * 1000, tz).ok_or_else(|| "invalid date".to_string())?;
         b.schedule(Schedule::At { date, repeating: false, allow_while_idle: true })
     };
     #[cfg(desktop)]

@@ -66,17 +66,26 @@ pub fn start_poller(app: AppHandle) {
 #[cfg(mobile)]
 pub fn start_poller(_app: AppHandle) {}
 
+/// Works around a plugin bug: its iOS side parses the UTC timestamp text *as local wall-clock time* (the trailing
+/// `Z` is only a literal), so a notification would fire `offset` too early/late (or be rejected as "in the past" east of UTC).
+/// Shifting the instant by the device's UTC offset makes the text match local wall-clock time, which is what iOS reads.
+#[cfg(mobile)]
+pub fn plugin_date(at_ms: i64, tz_offset_min: i64) -> Option<time::OffsetDateTime> {
+    time::OffsetDateTime::from_unix_timestamp_nanos(((at_ms + tz_offset_min * 60_000) as i128) * 1_000_000).ok()
+}
+
 /// iOS only: replace all pending OS notifications with the current plan.
 #[cfg(mobile)]
 pub fn replan(app: &AppHandle, db: &Db, now: i64) {
     use tauri_plugin_notification::Schedule;
     let n = app.notification();
     let _ = n.cancel_all();
+    let tz = db.get_settings().map(|x| x.tz_offset_min).unwrap_or(0);
     let plan = db.plan_notifications(now).unwrap_or_default();
     // iOS keeps at most 64 pending local notifications.
     for p in plan.into_iter().take(60) {
         let at = p.fire_at.max(now + 2_000);
-        let Ok(date) = time::OffsetDateTime::from_unix_timestamp_nanos(at as i128 * 1_000_000) else { continue };
+        let Some(date) = plugin_date(at, tz) else { continue };
         let id = key_id(&p.key);
         let _ = n
             .builder()
